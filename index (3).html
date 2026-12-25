@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>কর্ণ কম্পিউটার ট্রেনিং ইনস্টিটিউট</title>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f6f8;--card:#fff;--ink:#14263d;--blue:#1d4e89;--red:#c0392b;--green:#1e7a55;--line:#ccd8e4}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Hind Siliguri',sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--blue);color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+header b{font-size:1.1rem}
+nav{display:flex;overflow-x:auto;background:var(--card);border-bottom:3px double var(--red)}
+nav button{border:0;background:none;padding:10px 14px;white-space:nowrap;font:inherit;color:var(--ink);cursor:pointer}
+nav button.on{background:var(--blue);color:#fff}
+main{max-width:1000px;margin:auto;padding:12px}
+input,select,button.b{font:inherit;padding:8px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink);width:100%}
+button.b{width:auto;background:var(--blue);color:#fff;border:0;cursor:pointer}
+button.s{padding:3px 8px;font-size:.85rem;margin:2px}
+form{background:var(--card);border-left:4px solid var(--red);padding:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;align-items:end}
+.wrap{overflow-x:auto;background:var(--card);margin-top:12px}
+table{width:100%;border-collapse:collapse}
+th,td{border-bottom:1px solid var(--line);padding:7px 9px;text-align:left;white-space:nowrap}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);margin:12px 0}
+.stats div{background:var(--card);padding:12px}.stats b{display:block;font-size:1.4rem}
+.due{color:var(--red);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.row input{width:auto}
+#login{max-width:340px;margin:12vh auto}
+[hidden]{display:none!important}
+@media print{header,nav,.no{display:none}}
+</style>
+</head>
+<body>
+<form id="login">
+  <h2>কর্ণ কম্পিউটার ট্রেনিং ইনস্টিটিউট</h2>
+  <input id="em" type="email" placeholder="ইমেইল" required>
+  <input id="pw" type="password" placeholder="পাসওয়ার্ড" required>
+  <button class="b">লগইন করুন</button>
+</form>
+<main id="pub" hidden></main>
+<div id="app" hidden>
+  <header><b>কর্ণ কম্পিউটার ট্রেনিং ইনস্টিটিউট</b><button class="b s" id="out">লগআউট</button></header>
+  <nav id="nav"></nav><main id="main"></main>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+// ▼▼ Firebase থেকে পাওয়া আপনার কনফিগ এখানে বসান ▼▼
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+  appId: "YOUR_APP_ID"
+};
+// ▲▲
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(), db=firebase.firestore();
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const tk=n=>'৳'+Number(n||0).toLocaleString('en-IN');
+const methods=['নগদ','বিকাশ','Nagad','ব্যাংক'];
+
+// [key, label, type, options]
+const person=[['name','নাম'],['mobile','মোবাইল','tel']];
+const courses=['অফিস অ্যাপ্লিকেশন','গ্রাফিক ডিজাইন','ওয়েব ডিজাইন','অন্যান্য'];
+const money=[['total','মোট টাকা','number'],['paid','পরিশোধ','number'],['method','মাধ্যম','select',methods]];
+const M={
+ customers:{t:'কাস্টমার',f:[...person,['address','ঠিকানা']],edit:1},
+ services:{t:'সেবা',dir:'in',f:[['date','তারিখ','date'],...person,['item','কাজের বিবরণ'],['delivery','ডেলিভারি তারিখ','date'],['status','অবস্থা','select',['অপেক্ষমাণ','সম্পন্ন','ডেলিভারি']],...money]},
+ products:{t:'পণ্য ও স্টক',f:[['name','পণ্যের নাম'],['buy','ক্রয়মূল্য','number'],['price','বিক্রয়মূল্য','number'],['stock','স্টক','number']],edit:1},
+ sales:{t:'বিক্রয়',dir:'in',stock:-1,f:[['date','তারিখ','date'],...person,['pid','পণ্য','product'],['qty','পরিমাণ','number'],...money]},
+ purchases:{t:'ক্রয়',dir:'out',stock:1,f:[['date','তারিখ','date'],['name','সাপ্লায়ার'],['mobile','মোবাইল','tel'],['pid','পণ্য','product'],['qty','পরিমাণ','number'],...money]},
+ students:{t:'ট্রেনিং',dir:'in',f:[['date','ভর্তির তারিখ','date'],['roll','রোল'],...person,['course','কোর্স','select',courses],['batch','ব্যাচ ও সময়'],['status','অবস্থা','select',['চলমান','সম্পন্ন','বাতিল']],...money]},
+ results:{t:'ফলাফল',edit:1,f:[['date','তারিখ','date'],['sid','শিক্ষার্থী','student'],['exam','পরীক্ষা'],['marks','প্রাপ্ত নম্বর','number'],['full','পূর্ণমান','number']]},
+ applications:{t:'অনলাইন আবেদন',f:[['date','তারিখ','date'],...person,['address','ঠিকানা'],['course','কোর্স','select',courses],['status','অবস্থা','select',['নতুন','ভর্তি']]]},
+ expenses:{t:'খরচ',dir:'out',f:[['date','তারিখ','date'],['name','খরচের খাত'],['total','টাকা','number'],['method','মাধ্যম','select',methods]]}
+};
+const D={}; const params=new URLSearchParams(location.search), isPublic=params.has('apply')||params.has('verify');
+let draft={}, dirty=false, tab='home', role='', editId=null, q='', from=today().slice(0,8)+'01', to=today(), subs=[];
+
+$('#login').onsubmit=e=>{e.preventDefault();auth.signInWithEmailAndPassword($('#em').value,$('#pw').value).catch(()=>alert('ইমেইল বা পাসওয়ার্ড ভুল, অথবা ইন্টারনেট সংযোগ নেই।'))};
+$('#out').onclick=()=>auth.signOut();
+auth.onAuthStateChanged(async u=>{
+  if(isPublic) return;
+  subs.forEach(s=>s()); subs=[];
+  $('#app').hidden=!u; $('#login').hidden=!!u;
+  if(!u) return;
+  const d=await db.doc('users/'+u.uid).get();
+  if(!d.exists){alert('এই অ্যাকাউন্টের অনুমতি নেই।');return auth.signOut()}
+  role=d.data().role;
+  [...Object.keys(M),'payments','attendance','certificates'].forEach(c=>{D[c]=[];subs.push(db.collection(c).onSnapshot(s=>{
+    D[c]=s.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>String(b.date||'').localeCompare(a.date||''));
+    // ফর্মে লেখার সময় যেন মুছে না যায়
+    if(document.activeElement?.closest('#f')) rows(); else render();
+  },e=>alert(e.message)))});
+  render();
+});
+
+function render(){
+  $('#nav').innerHTML=[['home','হিসাব'],['att','হাজিরা'],...Object.entries(M).map(([k,m])=>[k,m.t])].map(([k,t])=>`<button class="${k==tab?'on':''}" onclick="go('${k}')">${t}</button>`).join('');
+  if(tab=='att'){if(!dirty) att()} else tab=='home'?home():page();
+}
+window.go=k=>{tab=k;editId=null;draft={};dirty=false;q='';render()};
+
+function field([k,l,t='text',o],v){
+  if(t=='student') return `<label>${l}<select name="${k}" required><option value="">বাছাই করুন</option>${D.students.map(x=>`<option value="${x.id}" ${x.id==v?'selected':''}>${esc(x.roll)} ${esc(x.name)}</option>`).join('')}</select></label>`;
+  if(t=='select'||t=='product'){
+    const opts=t=='product'?D.products.map(p=>[p.id,`${p.name} (স্টক ${p.stock})`]):o.map(x=>[x,x]);
+    return `<label>${l}<select name="${k}" ${t=='product'?'required':''}>${t=='product'?'<option value="">বাছাই করুন</option>':''}${opts.map(([a,b])=>`<option value="${esc(a)}" ${a==v?'selected':''}>${esc(b)}</option>`).join('')}</select></label>`;
+  }
+  const req=['name','date','total','qty','item'].includes(k)?'required':'';
+  return `<label>${l}<input name="${k}" type="${t}" value="${esc(v??(k=='date'?today():''))}" ${t=='number'?'min="0" step="any"':''} ${req}></label>`;
+}
+function page(){
+  const m=M[tab], old=D[tab].find(r=>r.id==editId)||draft;
+  $('#main').innerHTML=`<form id="f" class="no">${m.f.map(f=>field(f,old[f[0]])).join('')}<button class="b">${editId?'পরিবর্তন সংরক্ষণ':'যোগ করুন'}</button></form>
+  <div class="row no"><input placeholder="নাম বা মোবাইল খুঁজুন" oninput="search(this.value)"><button class="b" onclick="csv()">Excel (CSV) নামান</button></div><div class="wrap" id="list"></div>`;
+  $('#f').onsubmit=save; rows();
+}
+window.search=v=>{q=v.toLowerCase();rows()};
+const show=(r,[k,,t])=>t=='product'?esc(r.pname):t=='student'?esc(r.sname):t=='number'&&['total','paid','buy','price'].includes(k)?tk(r[k]):esc(r[k]);
+function rows(){
+  if(tab=='home') return home();
+  if(tab=='att') return;
+  const m=M[tab];
+  const list=D[tab].filter(r=>Object.values(r).join(' ').toLowerCase().includes(q));
+  $('#list').innerHTML=list.length?`<table><tr>${m.f.map(f=>`<th>${f[1]}</th>`).join('')}${m.f.some(f=>f[0]=='paid')?'<th>বকেয়া</th>':''}<th></th></tr>${list.map(r=>{
+    const due=(r.total||0)-(r.paid||0);
+    return `<tr>${m.f.map(f=>`<td>${show(r,f)}</td>`).join('')}${m.f.some(f=>f[0]=='paid')?`<td class="due">${tk(due)}</td>`:''}<td>
+    ${m.dir&&due>0&&tab!='expenses'?`<button class="b s" onclick="collect('${r.id}')">${m.dir=='in'?'আদায়':'পরিশোধ'}</button>`:''}
+    ${tab=='services'&&r.status!='ডেলিভারি'?`<button class="b s" onclick="next('${r.id}')">পরের ধাপ</button>`:''}
+    ${m.dir=='in'?`<button class="b s" onclick="receipt('${r.id}')">রসিদ</button>`:''}
+    ${m.edit||tab=='students'?`<button class="b s" onclick="edit('${r.id}')">সম্পাদনা</button>`:''}
+    ${r.mobile?`<a href="${sms(r,due)}">SMS পাঠান</a>`:''}
+    ${tab=='students'&&r.status=='সম্পন্ন'?`<button class="b s" onclick="cert('${r.id}')">সার্টিফিকেট</button>`:''}
+    ${tab=='applications'&&r.status!='ভর্তি'?`<button class="b s" onclick="admit('${r.id}')">ভর্তি করুন</button>`:''}
+    ${role=='admin'?`<button class="b s" onclick="del('${r.id}')">মুছুন</button>`:''}</td></tr>`}).join('')}</table>`:'<p style="padding:12px">কোনো তথ্য নেই। উপরের ফর্ম থেকে যোগ করুন।</p>';
+}
+const pay=(batch,dir,amount,method,date,ref,src)=>batch.set(db.collection('payments').doc(),{dir,amount,method,date,ref,src});
+
+async function save(e){
+  e.preventDefault();
+  const m=M[tab], r=Object.fromEntries(new FormData(e.target));
+  m.f.forEach(([k,,t])=>{if(t=='number') r[k]=Number(r[k]||0)});
+  if(tab=='expenses') r.paid=r.total;
+  if(editId){ // সম্পাদনায় টাকার হিসাব বদলায় না
+    if(m.dir) {delete r.paid; delete r.method; const o=D[tab].find(x=>x.id==editId); if(r.total<o.paid) return alert('মোট টাকা পরিশোধের চেয়ে কম হতে পারে না।')}
+  } else if(r.paid>r.total) return alert('পরিশোধ মোট টাকার চেয়ে বেশি।');
+  if(tab=='results'){
+    if(!(r.full>0&&r.marks<=r.full)) return alert('নম্বর ও পূর্ণমান ঠিক করুন।');
+    r.sname=D.students.find(x=>x.id==r.sid).name;
+  }
+  const b=db.batch(), ref=editId?db.collection(tab).doc(editId):db.collection(tab).doc();
+  if(m.stock){
+    const p=D.products.find(x=>x.id==r.pid);
+    if(r.qty<=0) return alert('পরিমাণ দিন।');
+    if(m.stock<0&&r.qty>p.stock) return alert('স্টকে যথেষ্ট পণ্য নেই।');
+    r.pname=p.name;
+    b.update(db.doc('products/'+p.id),{stock:firebase.firestore.FieldValue.increment(m.stock*r.qty)});
+  }
+  b.set(ref,r,{merge:true});
+  if(tab=='students'&&draft.appId){b.update(db.doc('applications/'+draft.appId),{status:'ভর্তি'});draft={}}
+  if(!editId&&m.dir&&r.paid>0) pay(b,m.dir,r.paid,r.method,r.date,ref.id,tab);
+  editId=null; e.target.reset(); document.activeElement.blur();
+  b.commit().catch(x=>alert(x.message)); render();
+}
+window.edit=id=>{editId=id;page();if(M[tab].dir)['paid','method'].forEach(k=>$(`#f [name=${k}]`).disabled=true);scrollTo(0,0)};
+window.next=id=>{const r=D.services.find(x=>x.id==id);db.doc('services/'+id).update({status:r.status=='অপেক্ষমাণ'?'সম্পন্ন':'ডেলিভারি'})};
+window.collect=id=>{
+  const r=D[tab].find(x=>x.id==id), due=r.total-r.paid, a=Number(prompt('কত টাকা? বকেয়া '+due,due));
+  if(!(a>0&&a<=due)) return;
+  const how=prompt('মাধ্যম: নগদ / বিকাশ / Nagad / ব্যাংক','নগদ'); if(!how) return;
+  const b=db.batch();
+  b.update(db.collection(tab).doc(id),{paid:firebase.firestore.FieldValue.increment(a)});
+  pay(b,M[tab].dir,a,how,today(),id,tab); b.commit().catch(x=>alert(x.message));
+};
+window.del=id=>{
+  if(!confirm('মুছে ফেলবেন? এর টাকার হিসাবও মুছে যাবে।')) return;
+  const r=D[tab].find(x=>x.id==id), b=db.batch(), m=M[tab];
+  b.delete(db.collection(tab).doc(id));
+  if(tab=='students'&&D.certificates.some(c=>c.id==id)) b.delete(db.doc('certificates/'+id));
+  D.payments.filter(p=>p.ref==id).forEach(p=>b.delete(db.doc('payments/'+p.id)));
+  if(m.stock&&D.products.some(p=>p.id==r.pid)) b.update(db.doc('products/'+r.pid),{stock:firebase.firestore.FieldValue.increment(-m.stock*r.qty)});
+  b.commit().catch(x=>alert(x.message));
+};
+window.receipt=id=>{
+  const r=D[tab].find(x=>x.id==id);
+  $('#main').innerHTML=`<div class="wrap" style="padding:16px;max-width:380px"><h3>কর্ণ কম্পিউটার ট্রেনিং ইনস্টিটিউট</h3><p>রসিদ নং: ${esc(id.slice(0,6))}<br>তারিখ: ${esc(r.date)}<br>নাম: ${esc(r.name)} ${esc(r.mobile)}<br>বিবরণ: ${esc(r.item||r.course||r.pname)} ${r.qty?'× '+r.qty:''}</p><p>মোট: ${tk(r.total)}<br>পরিশোধ: ${tk(r.paid)}<br>বকেয়া: ${tk(r.total-r.paid)}</p></div><div class="row no"><button class="b" onclick="print()">প্রিন্ট করুন</button><button class="b" onclick="go(tab)">ফিরে যান</button></div>`;
+};
+function home(){
+  const P=D.payments||[], inR=P.filter(p=>p.date>=from&&p.date<=to);
+  const sum=(a,f='amount')=>a.reduce((s,x)=>s+Number(x[f]||0),0);
+  const inc=sum(inR.filter(p=>p.dir=='in')), out=sum(inR.filter(p=>p.dir=='out'));
+  const due=k=>(D[k]||[]).reduce((s,r)=>s+r.total-r.paid,0);
+  const box=(l,v,c='')=>`<div>${l}<b class="${c}">${v}</b></div>`;
+  $('#main').innerHTML=`<div class="row"><input type="date" value="${from}" onchange="range(this.value,0)"><input type="date" value="${to}" onchange="range(this.value,1)"></div>
+  <div class="stats">${box('মোট আদায়',tk(inc))}${box('মোট পরিশোধ ও খরচ',tk(out))}${box('নিট নগদ প্রবাহ',tk(inc-out),inc<out?'due':'')}
+  ${[['services','সেবা থেকে'],['sales','বিক্রয় থেকে'],['students','ট্রেনিং থেকে']].map(([k,l])=>box(l,tk(sum(inR.filter(p=>p.src==k))))).join('')}
+  ${box('কাস্টমার ও ছাত্রের কাছে পাওনা',tk(due('services')+due('sales')+due('students')),'due')}${box('সাপ্লায়ারের দেনা',tk(due('purchases')),'due')}</div>
+  <div class="stats">${methods.map(x=>{const a=P.filter(p=>p.method==x);return box(x+' ব্যালেন্স',tk(sum(a.filter(p=>p.dir=='in'))-sum(a.filter(p=>p.dir=='out'))))}).join('')}</div>
+  <p class="due">কম স্টক: ${esc((D.products||[]).filter(p=>p.stock<=5).map(p=>`${p.name} (${p.stock})`).join(', ')||'নেই')}</p>
+  ${role=='admin'?'<button class="b" onclick="backup()">সব তথ্যের ব্যাকআপ নামান</button>':''}`;
+}
+window.range=(v,i)=>{i?to=v:from=v;home()};
+function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click()}
+window.backup=()=>download(`backup-${today()}.json`,JSON.stringify(D));
+window.csv=()=>{const f=M[tab].f, cell=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return `"${v.replace(/"/g,'""')}"`};
+  download(`${tab}-${today()}.csv`,'\ufeff'+[f.map(x=>x[1]),...D[tab].map(r=>f.map(x=>x[2]=='product'?r.pname:x[2]=='student'?r.sname:r[x[0]]))].map(a=>a.map(cell).join(',')).join('\n'))};
+
+// SMS: ফোনের মেসেজ অ্যাপ খোলে
+function sms(r,due){
+  const text=`প্রিয় ${r.name}, `+(due>0?`আপনার বকেয়া ${due} টাকা।`:r.status=='সম্পন্ন'&&tab=='services'?'আপনার কাজটি প্রস্তুত, সংগ্রহ করুন।':'')+' - কর্ণ কম্পিউটার ট্রেনিং ইনস্টিটিউট';
+  return 'sms:'+esc(String(r.mobile).replace(/[^\d+]/g,''))+'?body='+encodeURIComponent(text);
+}
+window.admit=id=>{const a=D.applications.find(x=>x.id==id);go('students');draft={appId:id,name:a.name,mobile:a.mobile,course:a.course};page()};
+
+// হাজিরা
+let attDate=today(), attBatch='';
+function att(){
+  const run=D.students.filter(x=>x.status=='চলমান');
+  const list=run.filter(x=>!attBatch||x.batch==attBatch);
+  $('#main').innerHTML=`<div class="row"><input type="date" id="ad" value="${attDate}"><select id="ab" style="width:auto"><option value="">সব ব্যাচ</option>${[...new Set(run.map(x=>x.batch).filter(Boolean))].map(b=>`<option ${b==attBatch?'selected':''}>${esc(b)}</option>`).join('')}</select></div>
+  <div class="wrap"><table><tr><th>উপস্থিত</th><th>রোল</th><th>নাম</th><th>মোট হাজিরা</th></tr>${list.map(x=>{
+    const all=D.attendance.filter(a=>a.sid==x.id), now=all.find(a=>a.date==attDate), p=all.filter(a=>a.present).length;
+    return `<tr><td><input type="checkbox" style="width:22px" data-id="${x.id}" ${now?.present?'checked':''} onchange="dirty=true"></td><td>${esc(x.roll)}</td><td>${esc(x.name)}</td><td>${p}/${all.length}</td></tr>`}).join('')}</table></div>
+  <div class="row"><button class="b" id="as">হাজিরা সংরক্ষণ করুন</button></div>`;
+  $('#ad').onchange=e=>{attDate=e.target.value;dirty=false;att()};
+  $('#ab').onchange=e=>{attBatch=e.target.value;dirty=false;att()};
+  $('#as').onclick=()=>{
+    const b=db.batch();
+    document.querySelectorAll('[data-id]').forEach(c=>b.set(db.doc(`attendance/${attDate}_${c.dataset.id}`),{date:attDate,sid:c.dataset.id,present:c.checked}));
+    dirty=false; b.commit().then(()=>alert('হাজিরা সংরক্ষণ হয়েছে।')).catch(x=>alert(x.message));
+  };
+}
+
+// সার্টিফিকেট
+const grade=p=>p>=80?'A+':p>=70?'A':p>=60?'A-':p>=50?'B':p>=40?'C':'F';
+function certView(c,id){
+  return `<div class="wrap" style="text-align:center;padding:32px;border:8px double var(--blue)"><h2>কর্ণ কম্পিউটার ট্রেনিং ইনস্টিটিউট</h2><h3>সার্টিফিকেট</h3><p>এই মর্মে প্রত্যয়ন করা যাচ্ছে যে <b>${esc(c.name)}</b> (রোল ${esc(c.roll)})<br><b>${esc(c.course)}</b> কোর্স সফলভাবে সম্পন্ন করেছেন।<br>গ্রেড: ${esc(c.grade)}<br>প্রদানের তারিখ: ${esc(c.date)}<br>সার্টিফিকেট নং: ${esc(id)}</p><div id="qr" style="width:110px;margin:auto"></div><p style="margin-top:48px;text-align:right">পরিচালকের স্বাক্ষর</p></div>`;
+}
+window.cert=async id=>{
+  let c=D.certificates.find(x=>x.id==id);
+  if(!c){
+    if(role!='admin') return alert('শুধু অ্যাডমিন সার্টিফিকেট দিতে পারবেন।');
+    const s=D.students.find(x=>x.id==id), R=D.results.filter(x=>x.sid==id);
+    if(!R.length) return alert('আগে ফলাফল যোগ করুন।');
+    const g=grade(100*R.reduce((a,x)=>a+x.marks,0)/R.reduce((a,x)=>a+x.full,0));
+    if(g=='F') return alert('উত্তীর্ণ না হওয়ায় সার্টিফিকেট দেওয়া যাবে না।');
+    c={name:s.name,roll:s.roll||'',course:s.course,grade:g,date:today()};
+    db.doc('certificates/'+id).set(c).catch(x=>alert(x.message));
+  }
+  $('#main').innerHTML=certView(c,id)+`<div class="row no"><button class="b" onclick="print()">প্রিন্ট করুন</button><button class="b" onclick="go('students')">ফিরে যান</button></div>`;
+  new QRCode($('#qr'),{text:location.origin+location.pathname+'?verify='+id,width:110,height:110});
+};
+
+// লগইন ছাড়া পাবলিক পেজ
+if(isPublic){
+  $('#login').hidden=true; const el=$('#pub'); el.hidden=false;
+  const id=params.get('verify');
+  if(id) db.doc('certificates/'+encodeURIComponent(id)).get().then(d=>{
+    el.innerHTML=d.exists?'<h3>✅ সার্টিফিকেটটি সঠিক</h3>'+certView(d.data(),id):'<h3 class="due">এই নম্বরের কোনো সার্টিফিকেট পাওয়া যায়নি।</h3>';
+  }).catch(()=>el.innerHTML='<h3>যাচাই করা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।</h3>');
+  else{
+    el.innerHTML=`<h2>অনলাইন ভর্তি আবেদন</h2><p>কর্ণ কম্পিউটার ট্রেনিং ইনস্টিটিউট</p><form id="ap"><input name="name" placeholder="নাম" maxlength="80" required><input name="mobile" type="tel" placeholder="মোবাইল (01XXXXXXXXX)" pattern="01[0-9]{9}" required><input name="address" placeholder="ঠিকানা" maxlength="200" required><select name="course">${courses.map(c=>`<option>${c}</option>`).join('')}</select><button class="b">আবেদন জমা দিন</button></form>`;
+    $('#ap').onsubmit=e=>{e.preventDefault();const btn=e.target.querySelector('button');btn.disabled=true;
+      db.collection('applications').add({...Object.fromEntries(new FormData(e.target)),date:today(),status:'নতুন'})
+      .then(()=>el.innerHTML='<h3>আবেদন জমা হয়েছে। আমরা শীঘ্রই যোগাযোগ করব।</h3>')
+      .catch(()=>{btn.disabled=false;alert('জমা হয়নি। আবার চেষ্টা করুন।')})};
+  }
+}
+</script>
+</body>
+</html>

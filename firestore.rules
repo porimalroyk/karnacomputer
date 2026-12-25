@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function staff() {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function admin() {
+      return staff() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+    }
+    match /certificates/{id} {
+      allow get: if true;
+      allow list: if staff();
+      allow create, update, delete: if admin();
+    }
+    match /applications/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['name','mobile','address','course','date','status'])
+        && request.resource.data.name is string && request.resource.data.name.size() < 81
+        && request.resource.data.mobile.matches('01[0-9]{9}')
+        && request.resource.data.address is string && request.resource.data.address.size() < 201
+        && request.resource.data.course is string && request.resource.data.course.size() < 60
+        && request.resource.data.date is string && request.resource.data.date.size() == 10
+        && request.resource.data.status == 'নতুন';
+    }
+    match /{col}/{id} {
+      allow read: if col != 'users' && staff();
+      allow create, update: if col != 'users' && col != 'certificates' && staff();
+      allow delete: if col != 'users' && col != 'certificates' && admin();
+    }
+  }
+}
