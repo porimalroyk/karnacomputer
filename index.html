@@ -81,7 +81,7 @@ const M={
 const D={}; const params=new URLSearchParams(location.search), isPublic=params.has('apply')||params.has('verify');
 let draft={}, dirty=false, tab='home', role='', editId=null, q='', from=today().slice(0,8)+'01', to=today(), subs=[];
 
-$('#login').onsubmit=e=>{e.preventDefault();auth.signInWithEmailAndPassword($('#em').value,$('#pw').value).catch(()=>alert('ইমেইল বা পাসওয়ার্ড ভুল, অথবা ইন্টারনেট সংযোগ নেই।'))};
+$('#login').onsubmit=e=>{e.preventDefault();auth.signInWithEmailAndPassword($('#em').value.trim(),$('#pw').value).catch(x=>alert('লগইন হয়নি\n'+x.code))};
 $('#out').onclick=()=>auth.signOut();
 auth.onAuthStateChanged(async u=>{
   if(isPublic) return;
